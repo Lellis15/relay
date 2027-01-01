@@ -45,8 +45,8 @@
 <main id="app" hidden>
   <p id="net" role="status">Σύνδεση…</p>
   <div id="state" class="old"><b id="word">—</b><span id="sub">Περιμένω το ESP32</span></div>
-  <button id="on" disabled>Κλείσε το relay</button>
-  <button id="off" disabled>Άνοιξε το relay</button>
+  <button id="on" disabled>Άνοιξε</button>
+  <button id="off" disabled>Κλείσε</button>
   <p id="msg" role="status"></p>
   <button id="forget">Διαγραφή κωδικού από το κινητό</button>
 </main>
@@ -223,10 +223,10 @@ const mqtt = new Mqtt(
     draw();
   }
 );
-function showRelay(closed) {
-  $("state").classList.toggle("on", closed);
-  $("word").textContent = closed ? "Κλειστό" : "Ανοιχτό";
-  $("sub").textContent = closed ? "Περνάει ρεύμα" : "Δεν περνάει ρεύμα";
+function showRelay(active) {
+  $("state").classList.toggle("on", active);
+  $("word").textContent = active ? "Ανοιχτό" : "Κλειστό";
+  $("sub").textContent = active ? "Το relay είναι ενεργό" : "Το relay είναι σε ηρεμία";
 }
 function say(t, bad) { $("msg").textContent = t; $("msg").className = bad ? "bad" : ""; }
 function draw() {
