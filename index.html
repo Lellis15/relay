@@ -46,7 +46,6 @@
   <p id="net" role="status">Σύνδεση…</p>
   <div id="state" class="old"><b id="word">—</b><span id="sub">Περιμένω το ESP32</span></div>
   <button id="on" disabled>Άνοιξε</button>
-  <button id="off" disabled>Κλείσε</button>
   <p id="msg" role="status"></p>
   <button id="forget">Διαγραφή κωδικού από το κινητό</button>
 </main>
@@ -194,7 +193,7 @@ class Mqtt {
 const $ = id => document.getElementById(id);
 const W = CODE ? expandKey(fromHex(KEY_HEX)) : null;
 const asked = new Map();      // ερωτήσεις που έστειλα: μόνο απάντηση σε αυτές μετράει
-let nonce = "", lastSeen = 0, pending = null, startedAt = Date.now(), retryAt = 0, checkAt = 0;
+let nonce = "", lastSeen = 0, pending = null, startedAt = Date.now(), retryAt = 0, checkAt = 0, endAt = 0;  // endAt: πότε κλείνει μόνο του, 0 = κλειστό
 
 function send(cmd) {
   const q = toHex(rnd(8)), now = Date.now();
@@ -208,13 +207,14 @@ const mqtt = new Mqtt(
   data => {
     const text = unseal(W, data, "s");
     if (!text) return;
-    const [tag, q, n, relay, result] = text.split("|");
+    const [tag, q, n, relay, result, , left] = text.split("|");
     const a = asked.get(q);
     if (tag !== "st" || !a) return;
     asked.delete(q);
     nonce = n;
     lastSeen = Date.now();
-    showRelay(relay === "1");
+    endAt = relay === "1" ? Date.now() + (Number(left) || 0) : 0;
+    showRelay();
     if (a.cmd !== "get" && pending) {
       if (result === "ok") { pending = null; say("Έγινε."); }
       else if (!pending.again) { pending.again = true; send(pending.cmd); }
@@ -223,10 +223,11 @@ const mqtt = new Mqtt(
     draw();
   }
 );
-function showRelay(active) {
+function showRelay() {
+  const active = endAt > 0, s = Math.ceil((endAt - Date.now()) / 1000);
   $("state").classList.toggle("on", active);
   $("word").textContent = active ? "Ανοιχτό" : "Κλειστό";
-  $("sub").textContent = active ? "Το relay είναι ενεργό" : "Το relay είναι σε ηρεμία";
+  $("sub").textContent = !active ? "Πάτα για να ανοίξει για 10 δευτερόλεπτα" : s > 0 ? "Κλείνει μόνο του σε " + s : "Κλείνει…";
 }
 function say(t, bad) { $("msg").textContent = t; $("msg").className = bad ? "bad" : ""; }
 function draw() {
@@ -236,7 +237,7 @@ function draw() {
     : mqtt.up ? "Το ESP32 δεν απαντάει. Έχει ρεύμα και WiFi;" : "Δεν υπάρχει σύνδεση με τον server.";
   $("net").className = live || waiting ? "" : "bad";
   $("state").classList.toggle("old", !live);
-  $("on").disabled = $("off").disabled = !live || !!pending;
+  $("on").disabled = !live || !!pending || endAt > 0;
 }
 function command(cmd) {
   pending = { cmd, t: Date.now(), again: false };
@@ -245,7 +246,6 @@ function command(cmd) {
   draw();
 }
 $("on").onclick = () => command("on");
-$("off").onclick = () => command("off");
 
 function connect() { startedAt = Date.now(); retryAt = Date.now() + 20000; mqtt.open("r/" + CHANNEL + "/s"); draw(); }
 let tick = 0;
@@ -255,6 +255,7 @@ setInterval(() => {
   if (pending && Date.now() - pending.t > 8000) { pending = null; say("Δεν ήρθε απάντηση. Δες την κατάσταση πριν ξαναπατήσεις.", true); }
   if (!mqtt.up && Date.now() > retryAt) connect();
   if (checkAt && Date.now() > checkAt) { const dead = lastSeen < checkAt - 4000; checkAt = 0; if (dead) connect(); }
+  if (endAt) { showRelay(); if (Date.now() > endAt + 300) send("get"); }
   if (mqtt.up && tick % 5 === 0) send("get");
   if (tick % 20 === 0) mqtt.ping();
   draw();
