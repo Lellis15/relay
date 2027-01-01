@@ -27,6 +27,12 @@
   #on { background: var(--on); border-color: var(--on); color: #fff; }
   button:disabled { opacity: .4; cursor: default; }
   button:focus-visible { outline: 3px solid var(--fg); outline-offset: 2px; }
+  #clima { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  #clima div { background: var(--card); border: 2px solid var(--line); border-radius: 14px; padding: 16px 8px; text-align: center; }
+  #clima b { display: block; font-size: 28px; line-height: 1.2; }
+  #clima span, #clock { color: var(--dim); }
+  #clock { text-align: center; }
+  #clima.old { opacity: .5; }
   #msg { min-height: 1.5em; text-align: center; color: var(--dim); }
   [hidden] { display: none !important; }
   label { display: block; font-weight: 600; margin-bottom: 8px; }
@@ -47,6 +53,11 @@
   <div id="state" class="old"><b id="word">—</b><span id="sub">Περιμένω το ESP32</span></div>
   <button id="on" disabled>Άνοιξε</button>
   <p id="msg" role="status"></p>
+  <div id="clima" class="old">
+    <div><b id="temp">—</b><span>Θερμοκρασία</span></div>
+    <div><b id="hum">—</b><span>Υγρασία</span></div>
+  </div>
+  <p id="clock"></p>
   <button id="forget">Διαγραφή κωδικού από το κινητό</button>
 </main>
 <script>
@@ -207,7 +218,7 @@ const mqtt = new Mqtt(
   data => {
     const text = unseal(W, data, "s");
     if (!text) return;
-    const [tag, q, n, relay, result, , left] = text.split("|");
+    const [tag, q, n, relay, result, , left, temp, hum, clock] = text.split("|");
     const a = asked.get(q);
     if (tag !== "st" || !a) return;
     asked.delete(q);
@@ -215,6 +226,9 @@ const mqtt = new Mqtt(
     lastSeen = Date.now();
     endAt = relay === "1" ? Date.now() + (Number(left) || 0) : 0;
     showRelay();
+    $("temp").textContent = temp && temp !== "-" ? temp.replace(".", ",") + " °C" : "—";
+    $("hum").textContent = hum && hum !== "-" ? hum + " %" : "—";
+    $("clock").textContent = clock && clock !== "-" ? clock : "";
     if (a.cmd !== "get" && pending) {
       if (result === "ok") { pending = null; say("Έγινε."); }
       else if (!pending.again) { pending.again = true; send(pending.cmd); }
@@ -237,6 +251,7 @@ function draw() {
     : mqtt.up ? "Το ESP32 δεν απαντάει. Έχει ρεύμα και WiFi;" : "Δεν υπάρχει σύνδεση με τον server.";
   $("net").className = live || waiting ? "" : "bad";
   $("state").classList.toggle("old", !live);
+  $("clima").classList.toggle("old", !live);
   $("on").disabled = !live || !!pending || endAt > 0;
 }
 function command(cmd) {
